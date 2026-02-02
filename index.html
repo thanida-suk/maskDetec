@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Mask Guard - Sky Theme</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Kanit:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Plus Jakarta Sans', 'Kanit', sans-serif; 
+            /* พื้นหลังไล่เฉดสีฟ้าขาวแบบนุ่มนวล */
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 25px 50px -12px rgba(0, 163, 255, 0.15);
+        }
+
+        canvas { 
+            position: absolute; 
+            top: 0; left: 0;
+            width: 100% !important; 
+            height: 100% !important; 
+            object-fit: cover;
+            z-index: 10;
+        }
+
+        /* เส้นสแกนสีฟ้าเรืองแสง */
+        .scan-line {
+            height: 2px;
+            background: linear-gradient(to right, transparent, #3b82f6, transparent);
+            box-shadow: 0 0 15px #60a5fa;
+            position: absolute;
+            width: 100%;
+            z-index: 20;
+            display: none;
+        }
+
+        @keyframes scan {
+            0% { top: 0%; }
+            100% { top: 100%; }
+        }
+
+        .active-scan .scan-line {
+            display: block;
+            animation: scan 2s linear infinite;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="w-full max-w-md md:max-w-lg glass-panel rounded-[2.5rem] overflow-hidden relative transition-all">
+        
+        <div class="p-6 md:p-10">
+            <header class="flex flex-col items-center mb-8 text-center">
+                <div class="inline-flex items-center gap-2 px-3 py-1 bg-blue-100 rounded-full mb-3">
+                    <span class="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></span>
+                    <span class="text-[10px] font-bold text-blue-600 uppercase tracking-widest">AI Protection</span>
+                </div>
+                <h1 class="text-3xl md:text-4xl font-extrabold text-slate-800">Mask<span class="text-blue-500">Detector</span></h1>
+                <p class="text-slate-500 text-sm md:text-base mt-1">ระบบตรวจจับหน้ากากแบบเรียลไทม์</p>
+            </header>
+
+            <div id="webcam-wrapper" class="relative bg-white aspect-square md:aspect-video rounded-[2rem] overflow-hidden shadow-inner border-4 border-white mb-8 group">
+                <div id="placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-blue-200">
+                    <svg class="w-20 h-20 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                    <p class="text-xs font-medium mt-2 uppercase tracking-tighter">Ready to start</p>
+                </div>
+                <div class="scan-line" id="scan-line"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+                <div class="bg-white/80 p-5 rounded-3xl border border-blue-50 shadow-sm transition-all" id="mask-card">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-bold text-blue-400 uppercase">Mask ON</span>
+                        <span id="mask-val" class="text-xl font-bold text-blue-600">0%</span>
+                    </div>
+                    <div class="h-2 w-full bg-blue-50 rounded-full overflow-hidden">
+                        <div id="mask-bar" class="h-full bg-blue-500 transition-all duration-300 w-0"></div>
+                    </div>
+                </div>
+
+                <div class="bg-white/80 p-5 rounded-3xl border border-rose-50 shadow-sm transition-all" id="nomask-card">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-bold text-rose-300 uppercase">No Mask</span>
+                        <span id="nomask-val" class="text-xl font-bold text-rose-500">0%</span>
+                    </div>
+                    <div class="h-2 w-full bg-rose-50 rounded-full overflow-hidden">
+                        <div id="nomask-bar" class="h-full bg-rose-400 transition-all duration-300 w-0"></div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="main-btn" onclick="toggleSystem()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-5 rounded-2xl transition-all shadow-lg shadow-blue-200 active:scale-95 text-lg">
+                เริ่มระบบสแกน
+            </button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <script src="Model.js"></script>
+
+    <script>
+        let isRunning = false;
+        let canvasElement = null;
+
+        const ui = {
+            btn: document.getElementById("main-btn"),
+            wrapper: document.getElementById("webcam-wrapper"),
+            placeholder: document.getElementById("placeholder"),
+            scanLine: document.getElementById("scan-line"),
+            maskBar: document.getElementById("mask-bar"),
+            maskVal: document.getElementById("mask-val"),
+            noMaskBar: document.getElementById("nomask-bar"),
+            noMaskVal: document.getElementById("nomask-val")
+        };
+
+        async function toggleSystem() {
+            if (!isRunning) {
+                ui.btn.innerText = "กำลังโหลดระบบ...";
+                ui.btn.disabled = true;
+                
+                try {
+                    canvasElement = await initAI(); 
+                    ui.placeholder.style.display = "none";
+                    ui.wrapper.appendChild(canvasElement);
+                    ui.wrapper.classList.add('active-scan');
+                    
+                    isRunning = true;
+                    ui.btn.disabled = false;
+                    ui.btn.innerText = "หยุดการทำงาน";
+                    ui.btn.classList.replace('bg-blue-600', 'bg-slate-800');
+                    
+                    window.requestAnimationFrame(loop);
+                } catch (e) {
+                    alert("กล้องขัดข้อง: " + e.message);
+                    resetUI();
+                }
+            } else {
+                await stopAI();
+                if (canvasElement?.parentNode) canvasElement.parentNode.removeChild(canvasElement);
+                resetUI();
+            }
+        }
+
+        function resetUI() {
+            isRunning = false;
+            ui.placeholder.style.display = "flex";
+            ui.wrapper.classList.remove('active-scan');
+            ui.btn.innerText = "เริ่มระบบสแกน";
+            ui.btn.classList.replace('bg-slate-800', 'bg-blue-600');
+            updateUI(0, 0);
+        }
+
+        async function loop() {
+            if (isRunning) {
+                const result = await predictAI(); 
+                updateUI(result.mask, result.noMask);
+                window.requestAnimationFrame(loop);
+            }
+        }
+
+        function updateUI(m, nm) {
+            ui.maskBar.style.width = m + "%";
+            ui.maskVal.innerText = Math.round(m) + "%";
+            ui.noMaskBar.style.width = nm + "%";
+            ui.noMaskVal.innerText = Math.round(nm) + "%";
+
+            // Visual highlight for the higher percentage
+            const maskCard = document.getElementById('mask-card');
+            const noMaskCard = document.getElementById('nomask-card');
+            
+            if (m > 70) {
+                maskCard.classList.add('ring-2', 'ring-blue-500', 'bg-blue-50/50');
+                noMaskCard.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+            } else if (nm > 70) {
+                noMaskCard.classList.add('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+                maskCard.classList.remove('ring-2', 'ring-blue-500', 'bg-blue-50/50');
+            } else {
+                maskCard.classList.remove('ring-2', 'ring-blue-500', 'bg-blue-50/50');
+                noMaskCard.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+            }
+        }
+    </script>
+</body>
+</html>
